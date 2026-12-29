@@ -77,3 +77,5 @@ NN:printf '\nccflags-y += -DOVPN_MODULE_VERSION=\\"%s\\"\n' ...
 `kmod-ovpn-backports` 提供的 DCO 只是 OpenVPN 的**数据面加速**，不开 DCO 隧道也能正常跑；
 但既然你要保留它，这版就是让这个模块本身能编过，而不是绕过。
 `openvpn-openssl` 默认会 `select` 这个 kmod（`OPENVPN_openssl_ENABLE_DCO` 默认 y），所以两者必须一起编，缺一不可。
+
+2026年12月29日 16:35:56 我去掉了老的 lz 压缩功能
