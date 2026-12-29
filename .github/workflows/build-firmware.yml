@@ -881,8 +881,12 @@ jobs:
               done
 
             # 2) Release：tag 形如 <device>-<yymmdd-HHMM>，连 tag 一起删
+            #    排序必须用 tagName（yymmdd-HHMM 天然按时间有序），不能用 createdAt：
+            #    GitHub 返回的 release created_at 取的是被指向 commit 的提交时间，
+            #    同一 commit 连编多次的 Release createdAt 全部相同，排序结果等于没排，
+            #    于是每次都把「最新」当成「最旧」删掉（表现为编译成功但 Release 消失）。
             jq -r --arg re "^${dev}-[0-9]{6}-[0-9]{4}$" --argjson k "$KEEP_REL" \
-              'sort_by(.createdAt) | reverse | map(select(.tagName | test($re))) | .[$k:] | .[].tagName' "$REL" |
+              'map(select(.tagName | test($re))) | sort_by(.tagName) | reverse | .[$k:] | .[].tagName' "$REL" |
             while read -r tag; do
               [ -n "$tag" ] || continue
               echo "  删 release $tag"
