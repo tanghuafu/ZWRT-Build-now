@@ -79,3 +79,12 @@ NN:printf '\nccflags-y += -DOVPN_MODULE_VERSION=\\"%s\\"\n' ...
 `openvpn-openssl` 默认会 `select` 这个 kmod（`OPENVPN_openssl_ENABLE_DCO` 默认 y），所以两者必须一起编，缺一不可。
 
 2026年12月29日 16:35:56 我去掉了老的 lz 压缩功能
+
+grep -iE 'DCO|dco|Data Channel|Cipher' /tmp/openvpn.log | tail -20
+
+root@ZWRT:~# grep -iE 'DCO|dco|Data Channel|Cipher' /tmp/openvpn.log | tail -20
+2026-12-29 11:47:22 OpenVPN 2.7.8 aarch64-openwrt-linux-gnu [SSL (OpenSSL)] [EPOLL] [MH/PKTINFO] [AEAD] [DCO]
+2026-12-29 11:47:22 DCO version: N/A
+2026-12-29 11:47:22 DCO device tun0 opened
+2026-12-29 11:47:22 ovpn-dco device [tun0] opened
+root@ZWRT:~# 
