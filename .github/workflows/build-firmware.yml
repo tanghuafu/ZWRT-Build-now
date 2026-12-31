@@ -100,7 +100,7 @@ on:
         type: boolean
         default: false
       upstream_ref:
-        description: '上游 ref（留空用 vars.UPSTREAM_REF 或 next）'
+        description: '上游 ref（留空用 vars.UPSTREAM_REF 或 master；填了但上游没有会自动退回上游默认分支）'
         required: false
         type: string
         default: ''
@@ -207,7 +207,8 @@ jobs:
       BUILD_DIR: /mnt/wrt
       TZ: Asia/Shanghai
       UPSTREAM_REPO: fxfall/ZWRT
-      UPSTREAM_REF: ${{ inputs.upstream_ref || vars.UPSTREAM_REF || 'next' }}
+      # 上游 fxfall/ZWRT 的默认分支：2026-12 由 next 改名为 master
+      UPSTREAM_REF: ${{ inputs.upstream_ref || vars.UPSTREAM_REF || 'master' }}
       # ccache 加速：按内容校验编译器，避免每次 runner 重建工具链导致 mtime 变化使缓存失效
       CCACHE_COMPILERCHECK: content
       CCACHE_SLOPPINESS: file_macro,locale,time_macros
@@ -256,13 +257,26 @@ jobs:
           git clone --filter=blob:none --no-checkout \
             "https://github.com/${UPSTREAM_REPO}.git" "$BUILD_DIR/repo"
           cd "$BUILD_DIR/repo"
+          ACTUAL_REF="$UPSTREAM_REF"
           if ! git checkout "$UPSTREAM_REF" 2>/dev/null; then
             echo "[i] 本地没有 ${UPSTREAM_REF}，改从远端直接取"
-            git fetch origin "$UPSTREAM_REF"
-            git checkout --detach FETCH_HEAD
+            if git fetch origin "$UPSTREAM_REF" 2>/dev/null; then
+              git checkout --detach FETCH_HEAD
+            else
+              # 上游改名或删掉分支时不要整轮构建失败：退回上游当前的默认分支
+              DEF_REF=$(git ls-remote --symref origin HEAD 2>/dev/null \
+                        | awk '/^ref:/ {sub("refs/heads/", "", $2); print $2; exit}')
+              [ -n "${DEF_REF:-}" ] || DEF_REF=master
+              echo "::warning::上游 ${UPSTREAM_REPO} 已没有 ref ${UPSTREAM_REF}（多半是分支改名），自动改用默认分支 ${DEF_REF}"
+              git fetch origin "$DEF_REF"
+              git checkout --detach FETCH_HEAD
+              ACTUAL_REF="$DEF_REF"
+            fi
           fi
           SHORT_SHA=$(git rev-parse --short=12 HEAD)
           echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "ref=${ACTUAL_REF}" >> "$GITHUB_OUTPUT"
+          echo "[i] 实际使用 ref: ${ACTUAL_REF}"
           mkdir -p "$BUILD_DIR/repo/dl" "$BUILD_DIR/repo/.ccache"
           echo "commit: $(git log -1 --pretty='%h %s')"
 
@@ -700,6 +714,7 @@ jobs:
         if: ${{ !inputs.check_only }}
         env:
           UPSTREAM_SHORT_SHA: ${{ steps.upstream.outputs.short_sha }}
+          UPSTREAM_ACTUAL_REF: ${{ steps.upstream.outputs.ref }}
           CONFIG_REPO_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -748,7 +763,7 @@ jobs:
             echo "| 登录密码 | ${PW_DESC} |"
             echo "| 固件版本 | \`${VERSION}\` |"
             echo "| 编译时间 | \`${{ steps.collect.outputs.time_human }}\` |"
-            echo "| 源码 | \`${UPSTREAM_REPO}@${UPSTREAM_SHORT_SHA}\`（ref \`${UPSTREAM_REF}\`） |"
+            echo "| 源码 | \`${UPSTREAM_REPO}@${UPSTREAM_SHORT_SHA}\`（ref \`${UPSTREAM_ACTUAL_REF:-$UPSTREAM_REF}\`） |"
             echo "| 配置仓库 | \`${{ github.repository }}@${CONFIG_REPO_SHA:0:7}\` |"
             echo "| 触发方式 | ${{ github.event_name == 'schedule' && '定时自动编译' || '手动触发' }}（run #${GITHUB_RUN_NUMBER}） |"
             echo
@@ -772,7 +787,7 @@ jobs:
             # G7615 V1 上游已恢复 PCIe/Wi-Fi 与 sysupgrade，但上游仍标注测试/未实机验证
             if [ "${DEVICE}" = "zte_g7615" ]; then
               echo
-              echo "> **G7615 V1 注意**：上游 \`next\` 已恢复 G7615 V1 的 PCIe/Wi-Fi 与 \`sysupgrade.bin\` 产出，修复了冷启动 PCIe AXI hang、WAN DHCP/端口同步与 PVT hwmon，并默认装配原生 MT7916 Wi-Fi（mt76）与 zte-meshd。上游目前仍将其标注为测试/未实机验证机型，刷机前请确认能自行救砖并保留原厂固件备份。"
+              echo "> **G7615 V1 注意**：上游已恢复 G7615 V1 的 PCIe/Wi-Fi 与 \`sysupgrade.bin\` 产出，修复了冷启动 PCIe AXI hang、WAN DHCP/端口同步与 PVT hwmon，并默认装配原生 MT7916 Wi-Fi（mt76）与 zte-meshd。上游目前仍将其标注为测试/未实机验证机型，刷机前请确认能自行救砖并保留原厂固件备份。"
             fi
             if [ "${DEVICE}" = "zte_g7715v5" ]; then
               echo
